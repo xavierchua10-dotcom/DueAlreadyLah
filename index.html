@@ -9,31 +9,39 @@
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png">
 <style>
-*{box-sizing:border-box}body{margin:0;font-family:system-ui,sans-serif;background:#f6f7f6;color:#17201d}
-main{max-width:480px;margin:0 auto;padding:16px 16px 88px}
-h1{font-size:22px;margin:4px 0 12px}
-button,input{font:inherit;border-radius:12px;border:1px solid #cfd8d4;background:#fff;color:inherit;padding:12px;width:100%}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,sans-serif;background:#f4f7f5;color:#14211c}
+header{background:#0F6E56;color:#fff;padding:20px 16px 16px}
+header>div{max-width:480px;margin:0 auto}
+h1{font-size:22px;margin:0}header p{margin:2px 0 0;font-size:14px}
+main{max-width:480px;margin:0 auto;padding:12px 12px 88px}
+button,input,textarea{font:inherit;color:inherit;background:#fff;border:1px solid #dbe3df;border-radius:12px;padding:12px;width:100%}
 button{cursor:pointer}
-.row{display:flex;gap:12px;align-items:center;text-align:left;margin-bottom:8px}
-.row span:first-child{flex:1;min-width:0;overflow-wrap:anywhere}
-small{display:block;color:#5d6b66}
+input,textarea{margin:4px 0 10px}
+label,.lab{display:block;font-size:13px;color:#5d6b66}
+h2{font-size:13px;font-weight:600;color:#5d6b66;margin:14px 4px 8px}
+.card{display:flex;gap:10px;align-items:center;background:#fff;border:1px solid #dbe3df;border-radius:14px;padding:12px;margin-bottom:8px}
+.av{width:40px;height:40px;border-radius:50%;background:#e1f5ee;color:#085041;display:flex;align-items:center;justify-content:center;flex:none;font-weight:600}
+.mid{flex:1;min-width:0;overflow-wrap:anywhere}
+small{display:block;font-size:12px;color:#5d6b66}
+small.late{color:#a32d2d}small.now{color:#854f0b}
+.card button{width:auto;padding:8px 12px}
 .go{background:#0F6E56;color:#fff;border-color:#0F6E56;margin-top:12px}
 .plain{margin-top:8px}
-.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0}
-[aria-pressed=true]{border:2px solid #0F6E56;font-weight:600}
-.box{background:#e1f5ee;border-radius:12px;padding:12px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:6px 0 12px}
+.grid button[aria-pressed=true]{border:2px solid #0F6E56;font-weight:600}
+nav{position:fixed;bottom:0;left:0;right:0;display:grid;grid-template-columns:1fr 1fr 1fr;background:#fff;border-top:1px solid #dbe3df}
+nav button{border:0;border-radius:0;padding:16px 4px}
+nav button[aria-pressed=true]{color:#0F6E56;font-weight:600}
 nav[hidden]{display:none}
-nav{position:fixed;bottom:0;left:0;right:0;display:grid;grid-template-columns:1fr 1fr;background:#fff;border-top:1px solid #cfd8d4}
-nav button{border:0;border-radius:0;padding:16px}
-nav [aria-pressed=true]{border:0;color:#0F6E56}
-#err{color:#a32d2d}
+#err{color:#a32d2d;margin:0;font-size:13px}
 </style>
 </head>
 <body>
+<header><div><h1 id="t"></h1><p id="u"></p></div></header>
 <main id="s"></main>
-<nav><button id="n0">Due</button><button id="n1">History</button></nav>
+<nav><button id="n0">Today</button><button id="n1">Customers</button><button id="n2">History</button></nav>
 <script>
-const S=document.getElementById('s'),N=[n0,n1];
+const S=document.getElementById('s'),N=[n0,n1,n2];
 const TYPES={
 aircond:{label:'Aircond',jobs:['Normal service','Chemical wash','Gas top up','Repair'],text:'your aircond is due for service'},
 car:{label:'Car workshop',jobs:['Oil change','Full service','Tyres','Repair'],text:'your car is due for service'},
@@ -44,33 +52,60 @@ other:{label:'Other',jobs:['Service','Repair','Visit','Other'],text:'it is time 
 // Keys are prefixed because all GitHub Pages apps on one account share storage.
 function get(k,f){try{return JSON.parse(localStorage.getItem('dal.'+k))??f}catch(e){return f}}
 function put(k,v){try{localStorage.setItem('dal.'+k,JSON.stringify(v))}catch(e){alert('Could not save on this phone')}}
-let due=get('due',[]),log=get('log',[]),type=get('type',null);
-function save(){due.sort((a,b)=>a.due.localeCompare(b.due));put('due',due);put('log',log)}
+let due=get('due',[]),log=get('log',[]),type=get('type',null),cust=get('cust',null);
+const digits=p=>(p||'').replace(/\D/g,'');
+// Malaysian numbers: 012... becomes 6012... for WhatsApp links.
+const intl=p=>{const d=digits(p);return d.startsWith('0')?'6'+d:d};
+function upsert(name,phone){const n=name.toLowerCase(),d=intl(phone);
+let c=d&&cust.find(x=>intl(x.phone)===d);
+if(!c)c=cust.find(x=>x.name.toLowerCase()===n&&(!d||!x.phone));
+if(!c){c={name,phone};cust.push(c)}else if(phone){c.phone=phone}
+return c}
+// Customers saved by the first version had no list of their own.
+if(!cust){cust=[];[...due,...log].forEach(x=>upsert(x.name,x.phone||''));put('cust',cust)}
+function save(){due.sort((a,b)=>a.due.localeCompare(b.due));put('due',due);put('log',log);put('cust',cust)}
 const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
 const parse=s=>{const[y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)};
 const nice=s=>parse(s).toLocaleDateString('en-MY',{day:'numeric',month:'short',year:'numeric'});
 function addMonths(m){const n=new Date(),last=new Date(n.getFullYear(),n.getMonth()+m+1,0).getDate();return iso(new Date(n.getFullYear(),n.getMonth()+m,Math.min(n.getDate(),last)))}
-function when(s){const d=Math.round((parse(s)-parse(iso(new Date())))/864e5);return d<0?'Overdue':d==0?'Today':d<=30?'In '+d+(d==1?' day':' days'):nice(s)}
+const days=s=>Math.round((parse(s)-parse(iso(new Date())))/864e5);
+function when(s){const d=days(s);return d<0?'Overdue':d==0?'Today':d<=30?'In '+d+(d==1?' day':' days'):nice(s)}
 function el(tag,text,cls,parent){const e=document.createElement(tag);if(text)e.textContent=text;if(cls)e.className=cls;(parent||S).appendChild(e);return e}
 function btn(text,cls,fn,parent){const b=el('button',text,cls,parent);b.onclick=fn;return b}
-function page(title,tab){S.innerHTML='';window.scrollTo(0,0);el('h1',title);document.querySelector('nav').hidden=!type;N.forEach((b,i)=>b.setAttribute('aria-pressed',i===tab))}
-function two(parent,a,b){const s=el('span','','',parent);el('span',a,'',s);el('small',b,'',s)}
-function choices(values,current,pick){const g=el('div','','grid');const all=values.map(([v,t])=>{const b=btn(t,'',()=>{pick(v);all.forEach(x=>x.setAttribute('aria-pressed',x===b))},g);b.setAttribute('aria-pressed',v===current);return b})}
-function setup(){page('What do you do?',-1);const g=el('div','','grid');Object.entries(TYPES).forEach(([k,t])=>btn(t.label,'',()=>{type=k;put('type',k);home()},g))}
-function home(){page('Who to remind',0);if(!due.length)el('p','No one yet. Tap New job.');
-due.forEach(c=>{const r=btn('','row',()=>msg(c));two(r,c.name,c.job);el('small',when(c.due),'',r)});
+function page(title,sub,tab){S.innerHTML='';window.scrollTo(0,0);t.textContent=title;u.textContent=sub;document.querySelector('nav').hidden=tab<0;N.forEach((b,i)=>b.setAttribute('aria-pressed',i===tab))}
+function card(badge,title,sub){const c=el('div','','card');el('span',String(badge).charAt(0).toUpperCase(),'av',c);const m=el('div','','mid',c);el('span',title,'',m);el('small',sub,'',m);return[c,m]}
+function choices(values,current,pick){const g=el('div','','grid');const all=values.map(([v,x])=>{const b=btn(x,'',()=>{pick(v);all.forEach(y=>y.setAttribute('aria-pressed',y===b))},g);b.setAttribute('aria-pressed',v===current);return b})}
+function intro(){page('DueAlreadyLah','Customers forget. You don\u2019t.',-1);
+[['Save a job','Name, phone, what you did'],['We show who is due','Open the app to check'],['Send WhatsApp','Message is ready for you']].forEach((x,i)=>card(i+1,x[0],x[1]));
+btn('Start','go',()=>{put('seen',true);type&&TYPES[type]?home():setup()})}
+function setup(){page('What do you do?','Pick your business',-1);const g=el('div','','grid');Object.entries(TYPES).forEach(([k,x])=>btn(x.label,'',()=>{type=k;put('type',k);home()},g))}
+function home(){const now=due.filter(c=>days(c.due)<=0),later=due.filter(c=>days(c.due)>0);
+page('Today',now.length?now.length+' to remind':'No one due today',0);
+if(!due.length)el('p','No jobs yet. Tap New job to save your first one.');
+const list=(title,items)=>{if(!items.length)return;el('h2',title);items.forEach(c=>{const[d,m]=card(c.name,c.name,c.job);const d0=days(c.due);el('small',when(c.due),d0<0?'late':d0===0?'now':'',m);btn('Remind','',()=>msg(c),d)})};
+list('Due now',now);list('Coming up',later);
 btn('+ New job','go',add);btn('Business: '+TYPES[type].label+' (change)','plain',setup)}
-function msg(c){page(c.name,0);const text='Hi '+c.name+', '+(TYPES[c.type]||TYPES[type]).text+'. Which day is good for you?';el('p',text,'box');
-btn('Open WhatsApp','go',()=>{window.open('https://wa.me/?text='+encodeURIComponent(text),'_blank','noopener');due.splice(due.indexOf(c),1);log.unshift({name:c.name,what:'Reminder opened',date:iso(new Date())});save();home()});
+function msg(c){const who=cust.find(x=>x.name===c.name&&(!c.phone||intl(x.phone)===intl(c.phone))),phone=c.phone||(who&&who.phone)||'';
+page(c.name,phone||'No phone number saved',0);
+const l=el('label','Message (you can edit it)');l.htmlFor='tx';const x=el('textarea');x.id='tx';x.rows=4;x.value='Hi '+c.name+', '+(TYPES[c.type]||TYPES[type]).text+'. Which day is good for you?';
+btn('Open WhatsApp','go',()=>window.open('https://wa.me/'+intl(phone)+'?text='+encodeURIComponent(x.value),'_blank','noopener'));
+btn('Done, reminded','plain',()=>{due.splice(due.indexOf(c),1);log.unshift({name:c.name,what:'Reminded',date:iso(new Date())});save();home()});
 btn('Back','plain',home)}
-function add(){page('New job',0);const l=el('label','Customer name');l.htmlFor='nm';const i=el('input');i.id='nm';const er=el('p');er.id='err';er.setAttribute('aria-live','polite');i.oninput=()=>er.textContent='';
+function add(){page('New job','Saves the customer too',0);
+const field=(id,label,type)=>{const l=el('label',label);l.htmlFor=id;const i=el('input');i.id=id;i.type=type;return i};
+const nm=field('nm','Customer name','text'),ph=field('ph','Phone number (optional)','tel');const er=el('p');er.id='err';er.setAttribute('aria-live','polite');nm.oninput=()=>er.textContent='';
 const jobs=TYPES[type].jobs;let job=jobs[0],months=3;
-el('div','Work done');choices(jobs.map(j=>[j,j]),job,v=>job=v);
-el('div','Remind after');choices([[1,'1 month'],[3,'3 months'],[6,'6 months']],months,v=>months=v);
-btn('Save','go',()=>{const name=i.value.trim();if(!name){er.textContent='Type a name first';i.focus();return}due.push({name,job,type,due:addMonths(months)});log.unshift({name,what:job,date:iso(new Date())});save();home()});
+el('div','Work done','lab');choices(jobs.map(j=>[j,j]),job,v=>job=v);
+el('div','Remind after','lab');choices([[1,'1 month'],[3,'3 months'],[6,'6 months']],months,v=>months=v);
+btn('Save','go',()=>{const name=nm.value.trim(),phone=ph.value.trim();if(!name){er.textContent='Type a name first';nm.focus();return}
+const c=upsert(name,phone);due.push({name:c.name,phone:c.phone,job,type,due:addMonths(months)});log.unshift({name:c.name,what:job,date:iso(new Date())});save();home()});
 btn('Back','plain',home)}
-function showLog(){page('History',1);if(!log.length)el('p','No history yet.');log.forEach(h=>{const r=el('div','','row');two(r,h.name,h.what);el('small',nice(h.date),'',r)})}
-n0.onclick=home;n1.onclick=showLog;type&&TYPES[type]?home():(type=null,setup());
+function people(){page('Customers',cust.length+' saved',1);if(!cust.length)el('p','No customers yet.');
+[...cust].sort((a,b)=>a.name.localeCompare(b.name)).forEach(c=>card(c.name,c.name,c.phone||'No phone number'))}
+function showLog(){page('History','Jobs and reminders',2);if(!log.length)el('p','No history yet.');log.forEach(h=>card(h.name,h.name,h.what+' · '+nice(h.date)))}
+n0.onclick=home;n1.onclick=people;n2.onclick=showLog;
+if(!(type&&TYPES[type]))type=null;
+!get('seen',false)?intro():type?home():setup();
 if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
 </script>
 </body>
