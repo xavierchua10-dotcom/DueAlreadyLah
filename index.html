@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light">
+<meta name="theme-color" content="#0F6E56">
+<title>DueAlreadyLah</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,sans-serif;background:#f6f7f6;color:#17201d}
+main{max-width:480px;margin:0 auto;padding:16px 16px 88px}
+h1{font-size:22px;margin:4px 0 12px}
+button,input{font:inherit;border-radius:12px;border:1px solid #cfd8d4;background:#fff;color:inherit;padding:12px;width:100%}
+button{cursor:pointer}
+.row{display:flex;gap:12px;align-items:center;text-align:left;margin-bottom:8px}
+.row span:first-child{flex:1;min-width:0;overflow-wrap:anywhere}
+small{display:block;color:#5d6b66}
+.go{background:#0F6E56;color:#fff;border-color:#0F6E56;margin-top:12px}
+.plain{margin-top:8px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0}
+[aria-pressed=true]{border:2px solid #0F6E56;font-weight:600}
+.box{background:#e1f5ee;border-radius:12px;padding:12px}
+nav[hidden]{display:none}
+nav{position:fixed;bottom:0;left:0;right:0;display:grid;grid-template-columns:1fr 1fr;background:#fff;border-top:1px solid #cfd8d4}
+nav button{border:0;border-radius:0;padding:16px}
+nav [aria-pressed=true]{border:0;color:#0F6E56}
+#err{color:#a32d2d}
+</style>
+</head>
+<body>
+<main id="s"></main>
+<nav><button id="n0">Due</button><button id="n1">History</button></nav>
+<script>
+const S=document.getElementById('s'),N=[n0,n1];
+const TYPES={
+aircond:{label:'Aircond',jobs:['Normal service','Chemical wash','Gas top up','Repair'],text:'your aircond is due for service'},
+car:{label:'Car workshop',jobs:['Oil change','Full service','Tyres','Repair'],text:'your car is due for service'},
+salon:{label:'Salon',jobs:['Haircut','Colour','Treatment','Nails'],text:'it is time for your next salon visit'},
+pet:{label:'Pet grooming',jobs:['Bath','Full groom','Nail trim','Other'],text:'your pet is due for grooming'},
+pest:{label:'Pest control',jobs:['Spraying','Termite check','Rat control','Other'],text:'you are due for pest control'},
+other:{label:'Other',jobs:['Service','Repair','Visit','Other'],text:'it is time for your next visit'}};
+// Keys are prefixed because all GitHub Pages apps on one account share storage.
+function get(k,f){try{return JSON.parse(localStorage.getItem('dal.'+k))??f}catch(e){return f}}
+function put(k,v){try{localStorage.setItem('dal.'+k,JSON.stringify(v))}catch(e){alert('Could not save on this phone')}}
+let due=get('due',[]),log=get('log',[]),type=get('type',null);
+function save(){due.sort((a,b)=>a.due.localeCompare(b.due));put('due',due);put('log',log)}
+const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const parse=s=>{const[y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)};
+const nice=s=>parse(s).toLocaleDateString('en-MY',{day:'numeric',month:'short',year:'numeric'});
+function addMonths(m){const n=new Date(),last=new Date(n.getFullYear(),n.getMonth()+m+1,0).getDate();return iso(new Date(n.getFullYear(),n.getMonth()+m,Math.min(n.getDate(),last)))}
+function when(s){const d=Math.round((parse(s)-parse(iso(new Date())))/864e5);return d<0?'Overdue':d==0?'Today':d<=30?'In '+d+(d==1?' day':' days'):nice(s)}
+function el(tag,text,cls,parent){const e=document.createElement(tag);if(text)e.textContent=text;if(cls)e.className=cls;(parent||S).appendChild(e);return e}
+function btn(text,cls,fn,parent){const b=el('button',text,cls,parent);b.onclick=fn;return b}
+function page(title,tab){S.innerHTML='';window.scrollTo(0,0);el('h1',title);document.querySelector('nav').hidden=!type;N.forEach((b,i)=>b.setAttribute('aria-pressed',i===tab))}
+function two(parent,a,b){const s=el('span','','',parent);el('span',a,'',s);el('small',b,'',s)}
+function choices(values,current,pick){const g=el('div','','grid');const all=values.map(([v,t])=>{const b=btn(t,'',()=>{pick(v);all.forEach(x=>x.setAttribute('aria-pressed',x===b))},g);b.setAttribute('aria-pressed',v===current);return b})}
+function setup(){page('What do you do?',-1);const g=el('div','','grid');Object.entries(TYPES).forEach(([k,t])=>btn(t.label,'',()=>{type=k;put('type',k);home()},g))}
+function home(){page('Who to remind',0);if(!due.length)el('p','No one yet. Tap New job.');
+due.forEach(c=>{const r=btn('','row',()=>msg(c));two(r,c.name,c.job);el('small',when(c.due),'',r)});
+btn('+ New job','go',add);btn('Business: '+TYPES[type].label+' (change)','plain',setup)}
+function msg(c){page(c.name,0);const text='Hi '+c.name+', '+(TYPES[c.type]||TYPES[type]).text+'. Which day is good for you?';el('p',text,'box');
+btn('Open WhatsApp','go',()=>{window.open('https://wa.me/?text='+encodeURIComponent(text),'_blank','noopener');due.splice(due.indexOf(c),1);log.unshift({name:c.name,what:'Reminder opened',date:iso(new Date())});save();home()});
+btn('Back','plain',home)}
+function add(){page('New job',0);const l=el('label','Customer name');l.htmlFor='nm';const i=el('input');i.id='nm';const er=el('p');er.id='err';er.setAttribute('aria-live','polite');i.oninput=()=>er.textContent='';
+const jobs=TYPES[type].jobs;let job=jobs[0],months=3;
+el('div','Work done');choices(jobs.map(j=>[j,j]),job,v=>job=v);
+el('div','Remind after');choices([[1,'1 month'],[3,'3 months'],[6,'6 months']],months,v=>months=v);
+btn('Save','go',()=>{const name=i.value.trim();if(!name){er.textContent='Type a name first';i.focus();return}due.push({name,job,type,due:addMonths(months)});log.unshift({name,what:job,date:iso(new Date())});save();home()});
+btn('Back','plain',home)}
+function showLog(){page('History',1);if(!log.length)el('p','No history yet.');log.forEach(h=>{const r=el('div','','row');two(r,h.name,h.what);el('small',nice(h.date),'',r)})}
+n0.onclick=home;n1.onclick=showLog;type&&TYPES[type]?home():(type=null,setup());
+if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
+</script>
+</body>
+</html>
